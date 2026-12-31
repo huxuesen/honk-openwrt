@@ -1,0 +1,9 @@
+# honk/dae config placeholder. Fill in nodes and routing rules, then enable:
+#   uci set honk.config.enabled=1; uci commit honk
+#   /etc/init.d/honk enable; /etc/init.d/honk start
+# Reference: https://github.com/daeuniverse/honk
+global {
+  log_level: info
+  wan_interface: auto
+  lan_interface: br-lan
+}

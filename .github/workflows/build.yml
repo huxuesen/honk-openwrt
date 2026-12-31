@@ -1,0 +1,74 @@
+name: Build honk apk
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: honk upstream tag
+        default: v0.1.0-beta.7
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download official honk core
+        env:
+          TAG: ${{ inputs.version }}
+        run: |
+          set -eux
+          ver="${TAG#v}"
+          asset="honk-core-${TAG}-aarch64-unknown-linux-musl-full.tar.gz"
+          curl -fsSL -o core.tar.gz "https://github.com/daeuniverse/honk/releases/download/${TAG}/${asset}"
+          curl -fsSL -o SHA256SUMS "https://github.com/daeuniverse/honk/releases/download/${TAG}/SHA256SUMS"
+          grep " ${asset}\$" SHA256SUMS | sha256sum -c -
+          mkdir -p core && tar -xzf core.tar.gz -C core
+          find core -type f | head -20
+          echo "VER=$ver" >> "$GITHUB_ENV"
+          echo "DATE=$(TZ=Asia/Shanghai date +%Y.%m.%d-%H%M)" >> "$GITHUB_ENV"
+
+      - name: Assemble package root
+        run: |
+          set -eux
+          bin="$(find core -type f -name 'honk*' -perm -u+x | head -1)"
+          test -n "$bin"
+          mkdir -p pkg/usr/bin pkg/etc/init.d pkg/etc/config pkg/etc/honk
+          install -m0755 "$bin" pkg/usr/bin/honk
+          install -m0755 files/etc/init.d/honk pkg/etc/init.d/honk
+          install -m0644 files/etc/config/honk pkg/etc/config/honk
+          install -m0644 files/etc/honk/config.dae pkg/etc/honk/config.dae
+          file pkg/usr/bin/honk
+
+      - name: Build apk with apk-tools
+        run: |
+          set -eux
+          # Alpine apk-tools-static provides `apk mkpkg`
+          curl -fsSL -o apk-tools.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/apk-tools-static-2.14.6-r3.apk
+          mkdir -p apktools && tar -xzf apk-tools.apk -C apktools
+          APK="$(find apktools -name 'apk.static' -o -name 'apk' | head -1)"
+          chmod +x "$APK"
+          pkgver="$(echo "$VER" | sed 's/-beta\./_beta/')-r1"
+          "$APK" mkpkg \
+            --info "name:honk" \
+            --info "version:${pkgver}" \
+            --info "arch:aarch64_cortex-a53" \
+            --info "description:honk eBPF transparent proxy (official beta core, packaged for OpenWrt)" \
+            --info "license:GPL-3.0-only" \
+            --info "depends:libc kmod-veth kmod-sched-bpf kmod-nfnetlink-queue vmlinux-btf-builtin" \
+            --info "provides:honk-core" \
+            --files pkg \
+            --output "honk-${pkgver}-aarch64_cortex-a53-${DATE}.apk"
+          ls -lh *.apk
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "honk-${VER}-${DATE}" *.apk \
+            --title "honk ${VER} (${DATE})" \
+            --notes "Official daeuniverse/honk ${{ inputs.version }} aarch64-musl-full core, packaged as OpenWrt apk for aarch64_cortex-a53. LuCI not included; use the built-in Doona panel. Enable via UCI: uci set honk.config.enabled=1; uci commit honk; /etc/init.d/honk enable; /etc/init.d/honk start"
