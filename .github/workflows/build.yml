@@ -69,6 +69,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "honk-${VER}-${DATE}" *.apk \
+          gh release create "honk-${VER}-${DATE}" honk-*.apk \
             --title "honk ${VER} (${DATE})" \
             --notes "Official daeuniverse/honk ${{ inputs.version }} aarch64-musl-full core, packaged as OpenWrt apk for aarch64_cortex-a53. LuCI not included; use the built-in Doona panel. Enable via UCI: uci set honk.config.enabled=1; uci commit honk; /etc/init.d/honk enable; /etc/init.d/honk start"
