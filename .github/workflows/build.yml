@@ -37,12 +37,14 @@ jobs:
           set -eux
           bin="$(find core -type f -name 'honk*' -perm -u+x | head -1)"
           test -n "$bin"
-          mkdir -p pkg/usr/bin pkg/etc/init.d pkg/etc/config pkg/etc/honk
-          install -m0755 "$bin" pkg/usr/bin/honk
+          mkdir -p pkg/usr/bin pkg/etc/init.d pkg/etc/config pkg/etc/honk pkg/etc/uci-defaults
+          install -m0755 "$bin" pkg/usr/bin/honk-core
+          ln -s honk-core pkg/usr/bin/honk
           install -m0755 files/etc/init.d/honk pkg/etc/init.d/honk
           install -m0644 files/etc/config/honk pkg/etc/config/honk
           install -m0644 files/etc/honk/config.dae pkg/etc/honk/config.dae
-          file pkg/usr/bin/honk
+          install -m0755 files/etc/uci-defaults/99-honk pkg/etc/uci-defaults/99-honk
+          file pkg/usr/bin/honk-core
 
       - name: Build apk with apk-tools
         run: |
@@ -63,12 +65,25 @@ jobs:
             --info "provides:honk-core" \
             --files pkg \
             --output "honk-${pkgver}-aarch64_cortex-a53-${DATE}.apk"
+          mkdir -p lucipkg/www lucipkg/usr
+          cp -r luci/htdocs/* lucipkg/www/
+          cp -r luci/root/usr/* lucipkg/usr/
+          chmod 0755 lucipkg/usr/libexec/daeuniverse-pkg
+          "$APK" mkpkg \
+            --info "name:luci-app-honk" \
+            --info "version:${pkgver}" \
+            --info "arch:all" \
+            --info "description:LuCI support for honk (daeuniverse openwrt-packages)" \
+            --info "license:GPL-3.0-or-later" \
+            --info "depends:honk luci-base jshn flock coreutils-timeout" \
+            --files lucipkg \
+            --output "luci-app-honk-${pkgver}-all-${DATE}.apk"
           ls -lh *.apk
 
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "honk-${VER}-${DATE}" honk-*.apk \
+          gh release create "honk-${VER}-${DATE}" honk-*.apk luci-app-honk-*.apk \
             --title "honk ${VER} (${DATE})" \
-            --notes "Official daeuniverse/honk ${{ inputs.version }} aarch64-musl-full core, packaged as OpenWrt apk for aarch64_cortex-a53. LuCI not included; use the built-in Doona panel. Enable via UCI: uci set honk.config.enabled=1; uci commit honk; /etc/init.d/honk enable; /etc/init.d/honk start"
+            --notes "Official daeuniverse/honk ${{ inputs.version }} aarch64-musl-full core, packaged as OpenWrt apk for aarch64_cortex-a53. Includes luci-app-honk (daeuniverse openwrt-packages) with Start-at-boot switch bound to honk.config.enabled. Enable via UCI: uci set honk.config.enabled=1; uci commit honk; /etc/init.d/honk enable; /etc/init.d/honk start"
