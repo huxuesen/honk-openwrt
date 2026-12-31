@@ -48,7 +48,7 @@ jobs:
         run: |
           set -eux
           # Alpine apk-tools-static provides `apk mkpkg`
-          curl -fsSL -o apk-tools.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/apk-tools-static-2.14.15-r0.apk
+          curl -fsSL -o apk-tools.apk https://dl-cdn.alpinelinux.org/alpine/edge/main/x86_64/apk-tools-static-3.0.15-r1.apk
           mkdir -p apktools && tar -xzf apk-tools.apk -C apktools
           APK="$(find apktools -name 'apk.static' -o -name 'apk' | head -1)"
           chmod +x "$APK"
